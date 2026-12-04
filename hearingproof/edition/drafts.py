@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 
-from ..review.editorial import open_disputes, is_active
+from ..review.editorial import blocking_disputes, is_active
 from ..storage.ledger import RuleError, allocate, require, text_field
 
 
@@ -27,7 +27,7 @@ def describe(state, item):
             revision = state["revisions"][row["revision_id"]]
             if not is_active(state, revision):
                 issues.append({"section": index, "quote_id": identifier, "reason": "Superseded revision"})
-            elif open_disputes(state, row["revision_id"]):
+            elif blocking_disputes(state, revision):
                 issues.append({"section": index, "quote_id": identifier, "reason": "Open objection"})
     return {**item, "issues": issues}
 

@@ -7,6 +7,13 @@ function anchor(item) {
     return `${item.from} – ${item.to} · ${item.channel}`;
 }
 
+function blockedAudio(item, context) {
+    if (!item?.blocked_by?.length) return null;
+    return stack(...item.blocked_by.map(block =>
+        row(muted(`Blocked by ${block.objection_id} · ${span(block)}`),
+            action("Listen", () => context.play(block)))));
+}
+
 function line(item, play) {
     return element("article", {class: "card stack"},
         row(element("strong", {}, item.speaker.label), muted(anchor(item.anchor)),
@@ -139,6 +146,7 @@ function createEdition(quotes, drafts, context) {
             return element("article", {class: "card stack"},
                 row(badge(item.status), element("strong", {}, item.speaker), muted(`${item.id} · ${span(item)}`)),
                 element("p", {class: "quote"}, item.excerpt),
+                blockedAudio(item, context),
                 row(action("Listen", () => context.play(item)), action(used ? "In edition" : "Add to section", () => {
                     plan[currentSection].ids.push(item.id);
                     clearPreview();
@@ -170,6 +178,7 @@ function createEdition(quotes, drafts, context) {
                 return element("li", {class: "stack"}, muted(item ? `${item.speaker} · ${id}` : `Missing quote ${id}`),
                     element("p", {class: "quote"}, item?.excerpt ?? ""),
                     item?.status !== "Available" ? badge(item?.status || "Missing quote") : null,
+                    blockedAudio(item, context),
                     row(
                         action("Earlier", () => reorder(section.ids, position, -1), {disabled: position === 0}),
                         action("Later", () => reorder(section.ids, position, 1), {disabled: position === section.ids.length - 1}),

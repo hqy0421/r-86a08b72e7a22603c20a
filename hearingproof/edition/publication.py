@@ -7,8 +7,12 @@ from ..audio.recording import timecode
 
 def selectable(state, revision_id):
     row = editorial.active_revision(state, revision_id, ("accepted",))
-    if editorial.open_disputes(state, row["id"]):
-        raise RuleError("Open objection blocks this revision from publication", 409)
+    blocks = editorial.blocking_disputes(state, row)
+    if blocks:
+        segments = "; ".join(
+            f"{item['objection_id']} covers {item['channel']} "
+            f"{timecode(item['start_ms'])}–{timecode(item['end_ms'])}" for item in blocks)
+        raise RuleError(f"Open objection blocks this recording segment from publication: {segments}", 409)
     return row
 
 

@@ -4,18 +4,19 @@ from collections import Counter
 from dataclasses import dataclass
 
 from ..storage.ledger import require
-from ..review.editorial import is_active, open_disputes
+from ..review.editorial import is_active, blocking_disputes
 
 
 def quotes(state):
     result = []
     for selection in state["quotes"].values():
         row = state["revisions"][selection["revision_id"]]
-        disputes = open_disputes(state, row["id"])
-        status = "Historical revision" if not is_active(state, row) else "Open objection" if disputes else "Available"
+        blocks = blocking_disputes(state, row)
+        status = "Historical revision" if not is_active(state, row) else "Open objection" if blocks else "Available"
         result.append({
             **selection, "status": status, "speaker": state["speakers"][row["speaker"]], "channel": row["channel"],
-            "start_ms": row["start_ms"], "end_ms": row["end_ms"], "objections": [item["id"] for item in disputes],
+            "start_ms": row["start_ms"], "end_ms": row["end_ms"],
+            "objections": [item["objection_id"] for item in blocks], "blocked_by": blocks,
         })
     return sorted(result, key=lambda row: (row["start_ms"], row["id"]))
 

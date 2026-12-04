@@ -195,6 +195,57 @@ class HearingHTTPTest(unittest.TestCase):
         citation = self.post("/preview", self.plan(quote), 200)["sections"][0]["citations"][0]
         self.assertEqual(citation["basis"]["decisions"][0]["action"], "dismiss")
 
+    def overlapping_pair(self):
+        parts = self.post("/review/draft-2", {"action": "split", **AUTHOR, "parts": [
+            {"start_ms": 3800, "end_ms": 5400, "channel": "floor", "speaker": "witness", "text": "Open until dusk."},
+            {"start_ms": 5400, "end_ms": 6200, "channel": "floor", "speaker": "witness", "text": "No until nine."},
+        ]})["revisions"]
+        first = self.accept(parts[0]["id"])
+        second = self.accept(parts[1]["id"], start_ms=4500)
+        return first, second
+
+    def test_objection_blocks_same_audio_across_candidates(self):
+        self.recognize()
+        first, second = self.overlapping_pair()
+        self.assertEqual((first["channel"], first["start_ms"], first["end_ms"]), ("floor", 3800, 5400))
+        self.assertEqual((second["channel"], second["start_ms"], second["end_ms"]), ("floor", 4500, 6200))
+        first_quote = self.quotation(first)
+        second_quote = self.quotation(second)
+        objection = self.post("/objections", {"revision_id": first["id"], "claim": "Timing disputed", **AUTHOR})
+        status, payload = self.request("/preview", self.plan(second_quote))
+        self.assertEqual(status, 409)
+        self.assertIn(objection["id"], payload["error"])
+        self.assertIn("floor", payload["error"])
+        self.assertIn("00:00:03.800", payload["error"])
+        self.assertIn("00:00:05.400", payload["error"])
+        self.post("/quotes", {"revision_id": second["id"], **AUTHOR}, 409)
+        library = {row["id"]: row for row in self.request("/tools/quotes")[1]["quotes"]}
+        self.assertEqual(library[second_quote["id"]]["status"], "Open objection")
+        self.assertEqual(library[second_quote["id"]]["blocked_by"], [
+            {"objection_id": objection["id"], "revision_id": first["id"],
+             "channel": "floor", "start_ms": 3800, "end_ms": 5400}])
+        other = self.post("/objections", {"revision_id": second["id"], "claim": "Wording disputed", **AUTHOR})
+        self.post(f"/objections/{objection['id']}/resolve", {"action": "dismiss", **AUTHOR}, 200)
+        self.post("/preview", self.plan(first_quote), 409)
+        self.post(f"/objections/{other['id']}/resolve", {"action": "dismiss", **AUTHOR}, 200)
+        self.post("/preview", self.plan(first_quote), 200)
+        self.post("/preview", self.plan(second_quote), 200)
+
+    def test_objection_spares_touching_and_other_channel_audio(self):
+        self.recognize()
+        parts = self.post("/review/draft-2", {"action": "split", **AUTHOR, "parts": [
+            {"start_ms": 3800, "end_ms": 5400, "channel": "floor", "speaker": "witness", "text": "Open until dusk."},
+            {"start_ms": 5400, "end_ms": 6200, "channel": "floor", "speaker": "witness", "text": "No until nine."},
+            {"start_ms": 4500, "end_ms": 6200, "channel": "public", "speaker": "resident", "text": "No, until nine."},
+        ]})["revisions"]
+        disputed = self.accept(parts[0]["id"])
+        touching = self.accept(parts[1]["id"])
+        other_channel = self.accept(parts[2]["id"])
+        self.post("/objections", {"revision_id": disputed["id"], "claim": "Timing disputed", **AUTHOR})
+        self.post("/quotes", {"revision_id": disputed["id"], **AUTHOR}, 409)
+        self.quotation(touching)
+        self.quotation(other_channel)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -15,6 +15,26 @@ def open_disputes(state, revision_id):
             if row["revision_id"] == revision_id and row["status"] == "open"]
 
 
+def blocking_disputes(state, revision):
+    """Open objections whose contested audio overlaps the revision's channel and time.
+
+    Intervals are half-open: a revision starting exactly where the contested
+    audio ends does not overlap it, and a different channel never does.
+    """
+    blocks = []
+    for objection in state["disputes"].values():
+        if objection["status"] != "open":
+            continue
+        contested = state["revisions"][objection["revision_id"]]
+        if (contested["channel"] == revision["channel"]
+                and contested["start_ms"] < revision["end_ms"]
+                and revision["start_ms"] < contested["end_ms"]):
+            blocks.append({"objection_id": objection["id"], "revision_id": contested["id"],
+                           "channel": contested["channel"], "start_ms": contested["start_ms"],
+                           "end_ms": contested["end_ms"]})
+    return sorted(blocks, key=lambda item: (item["channel"], item["start_ms"], item["objection_id"]))
+
+
 def read_review(state):
     return {
         "speakers": state["speakers"], "observations": list(state["observations"].values()),
